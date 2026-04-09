@@ -3,3 +3,4 @@ data.json
 *.db
 .DS_Store
 .env
+serviceAccountKey.json

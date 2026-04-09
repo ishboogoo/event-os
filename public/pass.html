@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>My Pass — Anatano Event</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <div class="event-header">
+      <h1>ANATANO EVENT</h1>
+    </div>
+
+    <div id="loading"><div class="spinner"></div></div>
+
+    <div id="passContent" class="hidden">
+      <!-- Pass Card -->
+      <div class="pass-card">
+        <div class="dancer-name" id="dancerName"></div>
+        <div class="category" id="categoryName"></div>
+
+        <div id="teamInfo" class="hidden" style="margin-top:8px;">
+          <span style="font-size:13px; color:var(--text-dim);" id="teamDisplay"></span>
+        </div>
+
+        <div class="qr-wrap">
+          <img id="qrImage" width="280" height="280" alt="QR Code">
+        </div>
+        <div class="qr-code-text" id="qrText"></div>
+
+        <!-- Status badges -->
+        <div style="margin-top:16px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+          <span class="badge" id="paymentBadge"></span>
+          <span class="badge" id="checkinBadge"></span>
+        </div>
+      </div>
+
+      <!-- Event Details -->
+      <div class="card mt-16">
+        <div class="card-title">Event Details</div>
+        <p style="font-size:15px; font-weight:600;" id="eventName"></p>
+        <p style="font-size:14px; color:var(--text-dim);" id="eventDate"></p>
+        <p style="font-size:14px; color:var(--text-dim);" id="eventLocation"></p>
+      </div>
+
+      <!-- Payment action -->
+      <div id="paymentAction" class="hidden">
+        <div class="card">
+          <div class="card-title">Payment</div>
+          <p style="font-size:14px; color:var(--text-dim); margin-bottom:12px;" id="paymentMessage"></p>
+          <button class="btn btn-primary" id="payButton" onclick="simulatePay()">💳 Pay Now (Simulated)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="notFound" class="hidden" style="text-align:center; padding:40px 0;">
+      <div style="font-size:48px; margin-bottom:12px;">🔍</div>
+      <h2 style="font-size:20px;">Registration Not Found</h2>
+      <p style="color:var(--text-dim); font-size:14px; margin-top:8px;">
+        This pass link may be invalid.
+      </p>
+      <a href="/register" class="btn btn-primary mt-24" style="max-width:240px; margin:24px auto 0;">Register Now</a>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <a href="/"><span class="nav-icon">🏠</span>Home</a>
+    <a href="/register"><span class="nav-icon">✍️</span>Register</a>
+    <a href="#" class="active"><span class="nav-icon">🎫</span>My Pass</a>
+    <a href="/dashboard"><span class="nav-icon">📊</span>Dashboard</a>
+  </div>
+
+  <script>
+    let passData = null;
+
+    async function init() {
+      const pathParts = window.location.pathname.split('/');
+      const regId = pathParts[pathParts.length - 1];
+
+      if (!regId) {
+        showNotFound();
+        return;
+      }
+
+      const res = await fetch(`/api/pass/${regId}`);
+      if (!res.ok) {
+        showNotFound();
+        return;
+      }
+
+      passData = await res.json();
+      renderPass();
+    }
+
+    function showNotFound() {
+      document.getElementById('loading').classList.add('hidden');
+      document.getElementById('notFound').classList.remove('hidden');
+    }
+
+    function renderPass() {
+      document.getElementById('loading').classList.add('hidden');
+      document.getElementById('passContent').classList.remove('hidden');
+
+      document.getElementById('dancerName').textContent = passData.dancer_name;
+      document.getElementById('categoryName').textContent = passData.category_name;
+      document.getElementById('qrImage').src = passData.qr_image;
+      document.getElementById('qrText').textContent = passData.qr_code;
+
+      // Team info
+      if (passData.team_name) {
+        document.getElementById('teamInfo').classList.remove('hidden');
+        let teamText = passData.team_name;
+        if (passData.team_members) {
+          try {
+            const members = JSON.parse(passData.team_members);
+            teamText += ` — ${members.join(', ')}`;
+          } catch(e) {}
+        }
+        document.getElementById('teamDisplay').textContent = teamText;
+      }
+
+      // Payment badge
+      const payBadge = document.getElementById('paymentBadge');
+      if (passData.payment_status === 'paid_online') {
+        payBadge.className = 'badge badge-green';
+        payBadge.textContent = '✅ Paid Online';
+      } else if (passData.payment_status === 'paid_cash') {
+        payBadge.className = 'badge badge-green';
+        payBadge.textContent = '✅ Paid Cash';
+      } else {
+        payBadge.className = 'badge badge-yellow';
+        payBadge.textContent = `💰 ¥${passData.payment_amount.toLocaleString()} Due`;
+      }
+
+      // Check-in badge
+      const ciBadge = document.getElementById('checkinBadge');
+      if (passData.checkin_status === 'checked_in') {
+        ciBadge.className = 'badge badge-green';
+        ciBadge.textContent = '✅ Checked In';
+      } else {
+        ciBadge.className = 'badge badge-blue';
+        ciBadge.textContent = '📍 Not Checked In';
+      }
+
+      // Event details
+      document.getElementById('eventName').textContent = passData.event_name;
+      document.getElementById('eventDate').textContent = new Date(passData.event_date).toLocaleDateString('en-US', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+      document.getElementById('eventLocation').textContent = passData.event_location || '';
+
+      // Payment action
+      if (passData.payment_status === 'unpaid' && passData.registration_type === 'pre') {
+        const actionDiv = document.getElementById('paymentAction');
+        actionDiv.classList.remove('hidden');
+        document.getElementById('paymentMessage').textContent =
+          `Pay ¥${passData.payment_amount.toLocaleString()} to complete your registration.`;
+      }
+    }
+
+    async function simulatePay() {
+      const btn = document.getElementById('payButton');
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+
+      await fetch(`/api/pay/${passData.id}`, { method: 'POST' });
+
+      // Reload pass
+      btn.textContent = '✅ Payment Complete!';
+      setTimeout(() => location.reload(), 800);
+    }
+
+    init();
+  </script>
+</body>
+</html>

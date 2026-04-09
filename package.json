@@ -1,0 +1,15 @@
+{
+  "name": "anatano-event",
+  "version": "1.0.0",
+  "description": "Event registration, payment & check-in system — LINE Official Account pilot",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "qrcode": "^1.5.4",
+    "uuid": "^10.0.0"
+  }
+}

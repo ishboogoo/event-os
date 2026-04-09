@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Dashboard — Anatano Event</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container wide">
+    <div class="event-header">
+      <h1 style="font-size:20px; color:var(--text);">EVENT DASHBOARD</h1>
+      <div class="date" style="color:var(--accent);">Anatano Event</div>
+    </div>
+
+    <div id="loading"><div class="spinner"></div></div>
+
+    <div id="dashContent" class="hidden">
+      <!-- Stats Overview -->
+      <div class="stats-grid mb-16">
+        <div class="stat-card">
+          <div class="stat-value" id="totalReg">0</div>
+          <div class="stat-label">Registered</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--green);" id="checkedIn">0</div>
+          <div class="stat-label">Checked In</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--green);" id="revCollected">¥0</div>
+          <div class="stat-label">Revenue Collected</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" style="color:var(--yellow);" id="revPending">¥0</div>
+          <div class="stat-label">Revenue Pending</div>
+        </div>
+      </div>
+
+      <!-- Payment Breakdown -->
+      <div class="card mb-16">
+        <div class="card-title">Payment Breakdown</div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <div>
+            <span class="badge badge-green" id="paidOnlineCount">0 paid online</span>
+          </div>
+          <div>
+            <span class="badge badge-green" id="paidCashCount">0 paid cash</span>
+          </div>
+          <div>
+            <span class="badge badge-yellow" id="unpaidCount">0 unpaid</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Category Filter -->
+      <div class="filter-tabs" id="filterTabs">
+        <div class="filter-tab active" data-cat="all" onclick="filterCategory('all')">All</div>
+      </div>
+
+      <!-- Registrations Table -->
+      <div class="card" style="padding:12px; overflow-x:auto;">
+        <table class="reg-table">
+          <thead>
+            <tr>
+              <th>Dancer</th>
+              <th>Category</th>
+              <th>Payment</th>
+              <th>Check-in</th>
+            </tr>
+          </thead>
+          <tbody id="regTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="mt-16 text-center">
+        <button class="btn btn-secondary btn-sm" onclick="loadDashboard()">🔄 Refresh</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <a href="/"><span class="nav-icon">🏠</span>Home</a>
+    <a href="/register"><span class="nav-icon">✍️</span>Register</a>
+    <a href="/checkin"><span class="nav-icon">📱</span>Check-in</a>
+    <a href="/dashboard" class="active"><span class="nav-icon">📊</span>Dashboard</a>
+  </div>
+
+  <script>
+    let dashData = null;
+    let currentFilter = 'all';
+
+    async function loadDashboard() {
+      // Get event first
+      const eventRes = await fetch('/api/event');
+      if (!eventRes.ok) return;
+      const event = await eventRes.json();
+
+      const dashRes = await fetch(`/api/dashboard/${event.id}`);
+      if (!dashRes.ok) return;
+      dashData = await dashRes.json();
+
+      document.getElementById('loading').classList.add('hidden');
+      document.getElementById('dashContent').classList.remove('hidden');
+
+      renderStats();
+      renderFilters();
+      renderTable();
+    }
+
+    function renderStats() {
+      const s = dashData.stats;
+      document.getElementById('totalReg').textContent = s.total;
+      document.getElementById('checkedIn').textContent = s.checked_in;
+      document.getElementById('revCollected').textContent = `¥${s.revenue_collected.toLocaleString()}`;
+      document.getElementById('revPending').textContent = `¥${s.revenue_pending.toLocaleString()}`;
+      document.getElementById('paidOnlineCount').textContent = `${s.paid_online} paid online`;
+      document.getElementById('paidCashCount').textContent = `${s.paid_cash} paid cash`;
+      document.getElementById('unpaidCount').textContent = `${s.unpaid} unpaid`;
+    }
+
+    function renderFilters() {
+      const cats = Object.keys(dashData.stats.by_category);
+      const tabs = document.getElementById('filterTabs');
+      tabs.innerHTML = `<div class="filter-tab active" data-cat="all" onclick="filterCategory('all')">All (${dashData.stats.total})</div>`;
+
+      for (const cat of cats) {
+        const info = dashData.stats.by_category[cat];
+        tabs.innerHTML += `
+          <div class="filter-tab" data-cat="${cat}" onclick="filterCategory('${cat}')">
+            ${cat} (${info.total})
+          </div>
+        `;
+      }
+    }
+
+    function filterCategory(cat) {
+      currentFilter = cat;
+      document.querySelectorAll('.filter-tab').forEach(el => {
+        el.classList.toggle('active', el.dataset.cat === cat);
+      });
+      renderTable();
+    }
+
+    function renderTable() {
+      const regs = currentFilter === 'all'
+        ? dashData.registrations
+        : dashData.registrations.filter(r => r.category_name === currentFilter);
+
+      const body = document.getElementById('regTableBody');
+      body.innerHTML = regs.map(r => {
+        let payBadge = '';
+        if (r.payment_status === 'paid_online') {
+          payBadge = '<span class="badge badge-green">Paid</span>';
+        } else if (r.payment_status === 'paid_cash') {
+          payBadge = '<span class="badge badge-green">Cash</span>';
+        } else {
+          payBadge = `<span class="badge badge-yellow">¥${r.payment_amount.toLocaleString()}</span>`;
+        }
+
+        let ciBadge = r.checkin_status === 'checked_in'
+          ? '<span class="badge badge-green">In</span>'
+          : '<span class="badge badge-red">—</span>';
+
+        let nameDisplay = r.dancer_name;
+        if (r.team_name) {
+          nameDisplay += `<br><span style="font-size:11px; color:var(--text-dim);">${r.team_name}</span>`;
+        }
+
+        return `
+          <tr>
+            <td style="font-weight:600;">${nameDisplay}</td>
+            <td style="font-size:12px; color:var(--text-dim);">${r.category_name}</td>
+            <td>${payBadge}</td>
+            <td>${ciBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    loadDashboard();
+
+    // Auto-refresh every 10 seconds
+    setInterval(loadDashboard, 10000);
+  </script>
+</body>
+</html>

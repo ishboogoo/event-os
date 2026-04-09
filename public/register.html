@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Register — Anatano Event</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <div class="event-header">
+      <h1>ANATANO EVENT</h1>
+      <div class="date" id="eventDate"></div>
+    </div>
+
+    <!-- STEP 1: Choose Category -->
+    <div id="step1">
+      <div class="card">
+        <div class="card-title">Choose Your Category</div>
+        <div class="category-grid" id="categoryGrid"></div>
+      </div>
+    </div>
+
+    <!-- STEP 2: Your Info -->
+    <div id="step2" class="hidden">
+      <div class="card">
+        <div class="card-title">Your Info</div>
+
+        <div class="form-group">
+          <label>Dancer Name</label>
+          <input type="text" id="dancerName" placeholder="Your dance name">
+        </div>
+
+        <div class="form-group">
+          <label>Real Name</label>
+          <input type="text" id="realName" placeholder="Full name">
+        </div>
+
+        <div class="form-group">
+          <label>Email (optional)</label>
+          <input type="email" id="email" placeholder="email@example.com">
+        </div>
+
+        <div class="form-group">
+          <label>Phone (optional)</label>
+          <input type="tel" id="phone" placeholder="080-XXXX-XXXX">
+        </div>
+
+        <!-- Team fields (shown for 2on2/crew) -->
+        <div id="teamFields" class="hidden">
+          <div class="divider"></div>
+          <div class="form-group">
+            <label>Team / Crew Name</label>
+            <input type="text" id="teamName" placeholder="Your team name">
+          </div>
+          <div class="form-group">
+            <label id="teamMembersLabel">Team Members</label>
+            <div class="team-member-inputs" id="teamMemberInputs"></div>
+            <p style="font-size:11px; color:var(--text-dim); margin-top:4px;">
+              Enter dancer names of your teammates (not including yourself)
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="goToStep3()">Continue</button>
+    </div>
+
+    <!-- STEP 3: Payment -->
+    <div id="step3" class="hidden">
+      <div class="card">
+        <div class="card-title">Registration Fee</div>
+        <div class="payment-options">
+          <div class="payment-option selected" data-type="pre" onclick="selectPayment('pre')">
+            <div class="price">¥1,000</div>
+            <div class="label">Pre-Registration</div>
+          </div>
+          <div class="payment-option" data-type="door" onclick="selectPayment('door')">
+            <div class="price">¥2,000</div>
+            <div class="label">Pay at Door</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="onlinePayCard">
+        <div class="card-title">Payment Method</div>
+        <p style="font-size:13px; color:var(--text-dim); margin-bottom:12px;">
+          For the pilot, this simulates an online payment. In production, this would connect to Stripe or LINE Pay.
+        </p>
+        <button class="btn btn-secondary" onclick="submitRegistration(true)">
+          💳 Pay ¥1,000 Online (Simulated)
+        </button>
+        <div class="mt-8"></div>
+        <button class="btn btn-secondary" onclick="submitRegistration(false)" style="font-size:14px;">
+          Register now, pay later
+        </button>
+      </div>
+
+      <div class="card hidden" id="doorPayCard">
+        <p style="font-size:14px; color:var(--text-dim);">
+          You'll pay <strong style="color:var(--yellow);">¥2,000</strong> in cash when you check in on event day.
+        </p>
+        <div class="mt-16"></div>
+        <button class="btn btn-primary" onclick="submitRegistration(false)">Confirm Registration</button>
+      </div>
+    </div>
+
+    <!-- STEP 4: Confirmation -->
+    <div id="step4" class="hidden">
+      <div class="card" style="text-align:center; padding:32px 20px;">
+        <div style="font-size:48px; margin-bottom:8px;">✅</div>
+        <h2 style="font-size:22px; font-weight:800;">You're Registered!</h2>
+        <p style="color:var(--text-dim); font-size:14px; margin-top:8px;" id="confirmCategory"></p>
+        <p style="color:var(--text-dim); font-size:13px;" id="confirmPayment"></p>
+      </div>
+
+      <a id="viewPassLink" class="btn btn-primary" href="#">View My Pass →</a>
+      <div class="mt-8"></div>
+      <a class="btn btn-secondary" href="/register">Register for Another Category</a>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <a href="/"><span class="nav-icon">🏠</span>Home</a>
+    <a href="/register" class="active"><span class="nav-icon">✍️</span>Register</a>
+    <a href="/checkin"><span class="nav-icon">📱</span>Check-in</a>
+    <a href="/dashboard"><span class="nav-icon">📊</span>Dashboard</a>
+  </div>
+
+  <script>
+    let eventData = null;
+    let selectedCategory = null;
+    let selectedPayment = 'pre';
+
+    async function init() {
+      const res = await fetch('/api/event');
+      if (!res.ok) return;
+      eventData = await res.json();
+
+      document.getElementById('eventDate').textContent = new Date(eventData.date).toLocaleDateString('en-US', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+
+      renderCategories();
+    }
+
+    function renderCategories() {
+      const grid = document.getElementById('categoryGrid');
+      grid.innerHTML = eventData.categories.map(cat => `
+        <div class="category-pill" data-id="${cat.id}" onclick="selectCategory('${cat.id}')">
+          <div class="cat-name">${cat.name}</div>
+          <div class="cat-format">${cat.format}</div>
+        </div>
+      `).join('');
+    }
+
+    function selectCategory(catId) {
+      selectedCategory = eventData.categories.find(c => c.id === catId);
+
+      document.querySelectorAll('.category-pill').forEach(el => {
+        el.classList.toggle('selected', el.dataset.id === catId);
+      });
+
+      // Show step 2
+      document.getElementById('step1').querySelector('.card').style.marginBottom = '16px';
+      document.getElementById('step2').classList.remove('hidden');
+
+      // Handle team fields
+      const teamFields = document.getElementById('teamFields');
+      const memberInputs = document.getElementById('teamMemberInputs');
+
+      if (selectedCategory.format === '2on2') {
+        teamFields.classList.remove('hidden');
+        document.getElementById('teamMembersLabel').textContent = 'Partner';
+        memberInputs.innerHTML = '<input type="text" class="team-member" placeholder="Partner\'s dancer name">';
+      } else if (selectedCategory.format === '3on3' || selectedCategory.format === 'crew') {
+        teamFields.classList.remove('hidden');
+        const size = selectedCategory.format === '3on3' ? 2 : 2;
+        document.getElementById('teamMembersLabel').textContent = 'Crew Members';
+        memberInputs.innerHTML = '';
+        for (let i = 0; i < size; i++) {
+          memberInputs.innerHTML += `<input type="text" class="team-member" placeholder="Member ${i + 2} dancer name">`;
+        }
+        memberInputs.innerHTML += '<button class="btn btn-secondary btn-sm mt-8" onclick="addCrewMember()" style="font-size:12px;">+ Add member</button>';
+      } else {
+        teamFields.classList.add('hidden');
+      }
+
+      // Scroll to step 2
+      document.getElementById('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function addCrewMember() {
+      const container = document.getElementById('teamMemberInputs');
+      const count = container.querySelectorAll('.team-member').length;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'team-member';
+      input.placeholder = `Member ${count + 2} dancer name`;
+      container.insertBefore(input, container.lastElementChild);
+    }
+
+    function goToStep3() {
+      const dancerName = document.getElementById('dancerName').value.trim();
+      const realName = document.getElementById('realName').value.trim();
+
+      if (!dancerName || !realName) {
+        alert('Please fill in your dancer name and real name.');
+        return;
+      }
+
+      document.getElementById('step3').classList.remove('hidden');
+      document.getElementById('step3').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function selectPayment(type) {
+      selectedPayment = type;
+      document.querySelectorAll('.payment-option').forEach(el => {
+        el.classList.toggle('selected', el.dataset.type === type);
+      });
+
+      document.getElementById('onlinePayCard').classList.toggle('hidden', type !== 'pre');
+      document.getElementById('doorPayCard').classList.toggle('hidden', type !== 'door');
+    }
+
+    async function submitRegistration(simulatePay) {
+      const body = {
+        event_id: eventData.id,
+        category_id: selectedCategory.id,
+        dancer_name: document.getElementById('dancerName').value.trim(),
+        real_name: document.getElementById('realName').value.trim(),
+        email: document.getElementById('email').value.trim(),
+        phone: document.getElementById('phone').value.trim(),
+        registration_type: selectedPayment
+      };
+
+      // Team info
+      if (selectedCategory.format !== '1on1') {
+        body.team_name = document.getElementById('teamName').value.trim();
+        const members = [...document.querySelectorAll('.team-member')]
+          .map(el => el.value.trim())
+          .filter(Boolean);
+        body.team_members = [body.dancer_name, ...members];
+      }
+
+      const res = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || 'Registration failed');
+        return;
+      }
+
+      const result = await res.json();
+
+      // Simulate payment if requested
+      if (simulatePay) {
+        await fetch(`/api/pay/${result.registration_id}`, { method: 'POST' });
+      }
+
+      // Store registration ID
+      sessionStorage.setItem('lastRegId', result.registration_id);
+
+      // Show confirmation
+      document.getElementById('step1').classList.add('hidden');
+      document.getElementById('step2').classList.add('hidden');
+      document.getElementById('step3').classList.add('hidden');
+      document.getElementById('step4').classList.remove('hidden');
+
+      document.getElementById('confirmCategory').textContent =
+        `${selectedCategory.name} — ${body.dancer_name}`;
+
+      const payText = simulatePay
+        ? '✅ ¥1,000 paid online'
+        : selectedPayment === 'door'
+          ? '💰 ¥2,000 due at check-in'
+          : '⏳ ¥1,000 payment pending';
+      document.getElementById('confirmPayment').textContent = payText;
+
+      document.getElementById('viewPassLink').href = `/pass/${result.registration_id}`;
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Anatano Event</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <div class="event-header">
+      <h1>ANATANO EVENT</h1>
+      <div class="date" id="eventDate"></div>
+      <div class="location" id="eventLocation"></div>
+    </div>
+
+    <div class="menu-grid">
+      <a href="/register" class="menu-item">
+        <span class="menu-icon">✍️</span>
+        <span class="menu-label">Register</span>
+        <span class="menu-desc">Sign up for a battle</span>
+      </a>
+      <a href="#" class="menu-item" id="myPassLink">
+        <span class="menu-icon">🎫</span>
+        <span class="menu-label">My Pass</span>
+        <span class="menu-desc">View your QR code</span>
+      </a>
+      <a href="/checkin" class="menu-item">
+        <span class="menu-icon">📱</span>
+        <span class="menu-label">Check-in</span>
+        <span class="menu-desc">Staff scanner</span>
+      </a>
+      <a href="/dashboard" class="menu-item">
+        <span class="menu-icon">📊</span>
+        <span class="menu-label">Dashboard</span>
+        <span class="menu-desc">Event overview</span>
+      </a>
+    </div>
+
+    <!-- Quick lookup -->
+    <div class="card mt-24">
+      <div class="card-title">Find My Registration</div>
+      <p style="font-size:13px; color:var(--text-dim); margin-bottom:12px;">
+        Enter your QR code to pull up your pass
+      </p>
+      <div class="scanner-input">
+        <input type="text" id="lookupInput" placeholder="ANATANO-XXXXXXXX">
+        <button class="btn btn-primary btn-sm" onclick="lookupPass()">Go</button>
+      </div>
+      <p id="lookupError" class="hidden" style="color:var(--red); font-size:13px; margin-top:8px;"></p>
+    </div>
+  </div>
+
+  <script>
+    async function init() {
+      const res = await fetch('/api/event');
+      if (!res.ok) return;
+      const event = await res.json();
+      document.getElementById('eventDate').textContent = new Date(event.date).toLocaleDateString('en-US', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+      document.getElementById('eventLocation').textContent = event.location || '';
+    }
+
+    // Check if user has a registration ID stored
+    const lastRegId = sessionStorage.getItem('lastRegId');
+    if (lastRegId) {
+      document.getElementById('myPassLink').href = `/pass/${lastRegId}`;
+    } else {
+      document.getElementById('myPassLink').addEventListener('click', (e) => {
+        e.preventDefault();
+        document.getElementById('lookupInput').focus();
+      });
+    }
+
+    async function lookupPass() {
+      const code = document.getElementById('lookupInput').value.trim();
+      const errEl = document.getElementById('lookupError');
+      if (!code) return;
+
+      errEl.classList.add('hidden');
+      const res = await fetch(`/api/lookup/${encodeURIComponent(code)}`);
+      if (!res.ok) {
+        errEl.textContent = 'Registration not found. Check your QR code.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      const data = await res.json();
+      sessionStorage.setItem('lastRegId', data.id);
+      window.location.href = `/pass/${data.id}`;
+    }
+
+    document.getElementById('lookupInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') lookupPass();
+    });
+
+    init();
+  </script>
+</body>
+</html>

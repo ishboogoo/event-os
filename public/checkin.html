@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Staff Check-in — Anatano Event</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <div class="event-header">
+      <h1 style="font-size:20px; color:var(--text);">STAFF CHECK-IN</h1>
+      <div class="date" style="color:var(--accent);">Anatano Event</div>
+    </div>
+
+    <!-- Scanner Input -->
+    <div class="card">
+      <div class="card-title">Scan / Enter QR Code</div>
+      <div class="scanner-input">
+        <input type="text" id="qrInput" placeholder="ANATANO-XXXXXXXX" autofocus>
+        <button class="btn btn-primary btn-sm" onclick="scanCode()">Scan</button>
+      </div>
+      <p style="font-size:11px; color:var(--text-dim); margin-top:8px;">
+        In production, this would use the device camera. For the demo, type or paste the QR code.
+      </p>
+    </div>
+
+    <!-- Result Area -->
+    <div id="resultArea"></div>
+
+    <!-- Recent Check-ins -->
+    <div class="card mt-16">
+      <div class="card-title">Recent Check-ins</div>
+      <div id="recentList">
+        <p style="font-size:13px; color:var(--text-dim);">No check-ins yet this session.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <a href="/"><span class="nav-icon">🏠</span>Home</a>
+    <a href="/register"><span class="nav-icon">✍️</span>Register</a>
+    <a href="/checkin" class="active"><span class="nav-icon">📱</span>Check-in</a>
+    <a href="/dashboard"><span class="nav-icon">📊</span>Dashboard</a>
+  </div>
+
+  <script>
+    const recentCheckins = [];
+
+    document.getElementById('qrInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') scanCode();
+    });
+
+    async function scanCode() {
+      const input = document.getElementById('qrInput');
+      const code = input.value.trim();
+      if (!code) return;
+
+      const resultArea = document.getElementById('resultArea');
+      resultArea.innerHTML = '<div class="spinner"></div>';
+
+      // First, look up the registration
+      const lookupRes = await fetch(`/api/lookup/${encodeURIComponent(code)}`);
+      if (!lookupRes.ok) {
+        resultArea.innerHTML = `
+          <div class="checkin-result error">
+            <div class="icon">❌</div>
+            <div class="name">Not Found</div>
+            <div class="detail">QR code "${code}" is not in the system</div>
+          </div>
+        `;
+        return;
+      }
+
+      const reg = await lookupRes.json();
+
+      // Already checked in?
+      if (reg.checkin_status === 'checked_in') {
+        resultArea.innerHTML = `
+          <div class="checkin-result warning">
+            <div class="icon">⚠️</div>
+            <div class="name">${reg.dancer_name}</div>
+            <div class="detail">${reg.category_name}</div>
+            <div class="detail" style="margin-top:8px;">Already checked in</div>
+          </div>
+        `;
+        input.value = '';
+        input.focus();
+        return;
+      }
+
+      // Perform check-in
+      const checkinRes = await fetch(`/api/checkin/${encodeURIComponent(code)}`, { method: 'POST' });
+      const checkinData = await checkinRes.json();
+
+      // Determine payment display
+      let paymentHtml = '';
+      if (reg.payment_status === 'paid_online') {
+        paymentHtml = `
+          <div class="badge badge-green" style="font-size:16px; padding:8px 20px; margin-top:12px;">
+            ✅ PAID ONLINE
+          </div>
+        `;
+      } else {
+        paymentHtml = `
+          <div style="margin-top:16px; padding:16px; background:rgba(251,191,36,0.1); border-radius:8px;">
+            <div style="font-size:20px; font-weight:800; color:var(--yellow);">
+              💰 ¥${reg.payment_amount.toLocaleString()} CASH DUE
+            </div>
+            <div style="font-size:13px; color:var(--text-dim); margin-top:4px;">
+              ${reg.registration_type === 'door' ? 'Same-day registration' : 'Pre-registered, unpaid'}
+            </div>
+            <button class="btn btn-yellow mt-8" onclick="collectCash('${reg.id}', this)">
+              Confirm Cash Collected
+            </button>
+          </div>
+        `;
+      }
+
+      resultArea.innerHTML = `
+        <div class="checkin-result success">
+          <div class="icon">✅</div>
+          <div class="name">${reg.dancer_name}</div>
+          <div class="detail">${reg.category_name}</div>
+          ${reg.team_name ? `<div class="detail">${reg.team_name}</div>` : ''}
+          ${paymentHtml}
+        </div>
+      `;
+
+      // Add to recent list
+      recentCheckins.unshift({
+        name: reg.dancer_name,
+        category: reg.category_name,
+        payment: reg.payment_status,
+        time: new Date().toLocaleTimeString()
+      });
+      renderRecent();
+
+      input.value = '';
+      input.focus();
+    }
+
+    async function collectCash(regId, btn) {
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+
+      await fetch(`/api/collect-cash/${regId}`, { method: 'POST' });
+
+      btn.parentElement.innerHTML = `
+        <div class="badge badge-green" style="font-size:16px; padding:8px 20px;">
+          ✅ CASH COLLECTED
+        </div>
+      `;
+    }
+
+    function renderRecent() {
+      const list = document.getElementById('recentList');
+      if (recentCheckins.length === 0) return;
+
+      list.innerHTML = recentCheckins.slice(0, 10).map(ci => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border);">
+          <div>
+            <span style="font-weight:600; font-size:14px;">${ci.name}</span>
+            <span style="font-size:12px; color:var(--text-dim); margin-left:8px;">${ci.category}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="badge ${ci.payment === 'paid_online' ? 'badge-green' : 'badge-yellow'}"
+                  style="font-size:11px;">
+              ${ci.payment === 'paid_online' ? 'Paid' : 'Cash'}
+            </span>
+            <span style="font-size:11px; color:var(--text-dim);">${ci.time}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
